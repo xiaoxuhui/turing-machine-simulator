@@ -1,5 +1,7 @@
 import "./campaign-styles.css";
 import { campaignLevels, campaignSections, completeLevel, emptyCampaignProgress, isLevelUnlocked, nextCampaignLevel, normalizeCampaignProgress, normalizeCampaignDraft, campaignMigrationConflict, resetDraft, uncompleteLevel, type CampaignLevel, type CampaignProgress, type CampaignVerification } from "./campaign";
+import { preserveLegacyCampaign } from "./campaign-preservation";
+import { MAX_CAMPAIGN_DRAFT_LENGTH } from "./campaign-limits";
 import { parseTransitions, resolveInitialState, type MachineDefinition } from "./core";
 import { attachSpaceIndentation, insertAtSelection } from "./text-insertion";
 import { attachRuleDiagnostics } from "./rule-diagnostics";
@@ -176,10 +178,11 @@ function loadProgress(): CampaignProgress {
 function saveProgress(): string | null {
   queueArchive({ kind: "campaign", title: "关卡进度与通关解法", content: JSON.stringify(progress) });
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    const saved = preserveLegacyCampaign(localStorage.getItem(STORAGE_KEY), progress, new Set(campaignLevels.map(level => level.id)), MAX_CAMPAIGN_DRAFT_LENGTH);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     return null;
-  } catch {
-    return "浏览器未能保存草稿或进度。";
+  } catch (error) {
+    return error instanceof Error ? error.message : "浏览器未能保存草稿或进度。";
   }
 }
 
