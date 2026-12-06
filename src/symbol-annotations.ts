@@ -44,7 +44,10 @@ export function protectSymbolAnnotations(source: string) {
 }
 
 /** Only the tape label is shortened. The stored symbol stays intact. */
-export function visibleTapeSymbol(symbol: string): string {
+export function visibleTapeSymbol(symbol: string): string { return visibleTapeSymbolWithMode(symbol); }
+
+export function visibleTapeSymbolWithMode(symbol: string, specialSymbols = true): string {
+  if (!specialSymbols) return symbol;
   if (!symbol.includes("#(")) return symbol;
   let visible = "", end = 0;
   for (const annotation of annotations(symbol)) {
@@ -66,7 +69,8 @@ export function normalizeAnnotationEscapes(symbol: string): string {
   return normalized + symbol.slice(end);
 }
 
-export function splitInputSymbols(input: string): string[] {
+export function splitInputSymbols(input: string, specialSymbols = true): string[] {
+  if (!specialSymbols) return Array.from(input);
   if (!input.includes("#(")) return Array.from(input);
   const result: string[] = [];
   let end = 0;

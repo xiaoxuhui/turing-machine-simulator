@@ -4,7 +4,9 @@ import type { ExampleProject } from "./examples";
 import { extractSharedFunctions } from "./shared-functions";
 import { functionHeader, functionParameterType, parseFunctionParameters } from "./function-parameters";
 import { protectSymbolAnnotations } from "./symbol-annotations";
-import { expandImplicitRead, formatTransition } from "./rule-format";
+import { expandImplicitRead, formatTransitionSymbols } from "./rule-format";
+import type { MachineProjectFields } from "./project-state";
+import { legacyArithmeticRules, shortArithmeticSymbols } from "./arithmetic-symbols";
 
 export type ExampleNames = "descriptive" | "numeric";
 export type ExampleStructure = "original" | "flat" | "functions";
@@ -105,7 +107,13 @@ function numericStates(project: ExampleProject): ExampleProject {
   const initialState = project.initialState ? rename(project.initialState) : "";
   const mapping = [...names].slice(0, 40).map(([from, to]) => `# 状态 ${from} → ${to}`);
   const lambdaSource = project.lambdaSource ? { ...project.lambdaSource, betaState: rename(project.lambdaSource.betaState ?? "lambda.beta") } : undefined;
-  return { ...project, initialState, lambdaSource, rules: [...mapping, ...lines].join("\n") };
+  const ruleGuide = project.ruleGuide ? { symbols: { ...project.ruleGuide.symbols }, rules: Object.fromEntries(Object.entries(project.ruleGuide.rules).map(([key, explanation]) => {
+    const fields = JSON.parse(key) as string[];
+    if (fields[0]) fields[0] = rename(fields[0]);
+    fields[2] = rename(fields[2]);
+    return [JSON.stringify(fields), explanation];
+  })) } : undefined;
+  return { ...project, initialState, lambdaSource, rules: [...mapping, ...lines].join("\n"), ruleGuide };
 }
 
 export function exampleVariant(project: ExampleProject, names: ExampleNames, structure: ExampleStructure): ExampleProject {
@@ -116,14 +124,53 @@ export function exampleVariant(project: ExampleProject, names: ExampleNames, str
     description: project.description + " 公共函数版复用寄存器加一、减一后的整理和左右扫描。",
   } : extractSharedFunctions(project);
   if (structure === "flat") {
-    const parsed = parseTransitions(project.rules, { haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) });
+    const parsed = parseTransitions(project.rules, { specialSymbols: project.specialSymbols, haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) });
     if (parsed.errors.length) throw new Error(parsed.errors[0]);
     const initialState = resolveInitialState(parsed, project.initialState);
     const rules = parsed.hasFunctions
-      ? parsed.transitions.map(formatTransition).join("\n")
+      ? parsed.transitions.map(rule => formatTransitionSymbols(rule, project.specialSymbols)).join("\n")
       : exampleSource(project, "commented", false);
     variant = { ...project, initialState, rules };
   }
   if (names === "numeric") variant = numericStates(variant);
   return variant;
+}
+
+/** Built-in arithmetic uses literal operators when loaded as expanded rules.
+ * Decode the existing notation once, then serialize under the matching mode;
+ * simply switching the parser would change ** from one star into two stars. */
+export function literalArithmeticExample(project: ExampleProject): ExampleProject {
+  if (project.category !== "一进制运算" && project.category !== "二进制运算") return project;
+  const parsed = parseTransitions(project.rules, { specialSymbols: project.specialSymbols, haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) });
+  if (parsed.errors.length) throw new Error(parsed.errors[0]);
+  const short = shortArithmeticSymbols(parsed.transitions, project.input, project.ruleGuide);
+  const legend = [...short.aliases].map(([from, to]) => `# 工作符号 ${to} = ${from}`);
+  return { ...project, specialSymbols: false, initialState: resolveInitialState(parsed, project.initialState),
+    ruleGuide: short.ruleGuide, rules: [...legend, ...short.rules.map(rule => formatTransitionSymbols(rule, false))].join("\n") };
+}
+
+/** Repair only an unchanged built-in template saved with the old escape
+ * notation and the literal parser. User-edited rules are left as written. */
+export function migrateLiteralArithmetic<T extends MachineProjectFields>(project: T, candidates: Iterable<ExampleProject>): T {
+  if (project.specialSymbols !== false) return project;
+  const key = (source: string) => source.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith("#")).map(line => line.replace(/\s*->\s*/g, "->").replace(/\s*,\s*/g, ",")).join("\n");
+  const current = key(project.rules);
+  for (const candidate of candidates) {
+    if (candidate.category !== "一进制运算" && candidate.category !== "二进制运算") continue;
+    if (candidate.blankSymbol !== project.blankSymbol || candidate.haltStates !== project.haltStates || candidate.acceptStates !== project.acceptStates || candidate.rejectStates !== project.rejectStates) continue;
+    for (const names of ["descriptive", "numeric"] as const) {
+      const variant = exampleVariant(candidate, names, "flat");
+      if (variant.initialState !== project.initialState) continue;
+      const original = parseTransitions(variant.rules, { specialSymbols: variant.specialSymbols, haltStates: split(variant.haltStates), acceptStates: split(variant.acceptStates), rejectStates: split(variant.rejectStates) });
+      const previousLiteral = original.transitions.map(rule => formatTransitionSymbols(rule, false)).join("\n");
+      const previousLetters = legacyArithmeticRules(original.transitions, candidate.input).map(rule => formatTransitionSymbols(rule, false)).join("\n");
+      const previousChinese = shortArithmeticSymbols(original.transitions, candidate.input, variant.ruleGuide, true).rules.map(rule => formatTransitionSymbols(rule, false)).join("\n");
+      if (key(variant.rules) !== current && key(previousLiteral) !== current && key(previousLetters) !== current && key(previousChinese) !== current) continue;
+      const literal = literalArithmeticExample(variant);
+      if (key(literal.rules) === current) return project;
+      const comments = project.rules.split(/\r?\n/).filter(line => line.trimStart().startsWith("#"));
+      return { ...project, rules: [...comments, literal.rules].join("\n"), ruleGuide: literal.ruleGuide };
+    }
+  }
+  return project;
 }

@@ -19,7 +19,7 @@ function sourceHints(source: string): Map<string, string> {
   for (const line of source.split(/\r?\n/)) {
     const text = line.trim();
     if (text.startsWith("# ")) {
-      if (!/^# (?:lambda-local\b|bf\s|Gijswijt threshold=|universal\b)/.test(text)) note = text.slice(2);
+      if (!/^# (?:工作符号 |lambda-local\b|bf\s|Gijswijt threshold=|universal\b)/.test(text)) note = text.slice(2);
       continue;
     }
     const state = text.match(/^([^,\s]+),/)?.[1];
@@ -121,7 +121,7 @@ function structuralExplanation(rule: Transition, project: ExampleProject, hint: 
 }
 
 export function buildRuleLessons(project: ExampleProject, numeric = false): RuleLessons {
-  const options = { haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) };
+  const options = { specialSymbols: project.specialSymbols, haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) };
   const parsed = parseTransitions(project.rules, options);
   if (parsed.errors.length) throw new Error(parsed.errors[0]);
   const variant = numeric ? exampleVariant(project, "numeric", "original") : project;

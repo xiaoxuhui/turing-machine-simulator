@@ -287,8 +287,9 @@ window.addEventListener("pagehide", saveNow);
 const machineDialog = el<HTMLDialogElement>("life-machine-dialog"), machineDraftKey = `${STORAGE}.machine-source`;
 const defaultMachine: MachineProjectFields = { input: "", blankSymbol: "_", initialState: "q0", haltStates: "H", acceptStates: "T", rejectStates: "F", rules: "q0,_->H,1,N" };
 let compiler: Worker | undefined;
-const machineSource = () => Object.fromEntries(editorFields.map(key => [key, field(`life-tm-${key}`)])) as unknown as MachineProjectFields;
-function fillMachine(source: MachineProjectFields): void { for (const key of editorFields) el<HTMLInputElement>(`life-tm-${key}`).value = source[key]; }
+let machineSpecialSymbols = true;
+const machineSource = () => ({ ...Object.fromEntries(editorFields.map(key => [key, field(`life-tm-${key}`)])), specialSymbols: machineSpecialSymbols }) as unknown as MachineProjectFields;
+function fillMachine(source: MachineProjectFields): void { machineSpecialSymbols = source.specialSymbols !== false; for (const key of editorFields) el<HTMLInputElement>(`life-tm-${key}`).value = source[key]; }
 function saveMachineDraft(): void { try { localStorage.setItem(machineDraftKey, JSON.stringify({ source: machineSource(), left: field("life-tm-left"), right: field("life-tm-right") })); } catch { /* The editable source remains available. */ } }
 fillMachine(defaultMachine);
 try { const saved = JSON.parse(localStorage.getItem(machineDraftKey) ?? "null"); if (saved && editorFields.every(key => typeof saved.source?.[key] === "string")) { fillMachine(saved.source); el<HTMLInputElement>("life-tm-left").value = saved.left; el<HTMLInputElement>("life-tm-right").value = saved.right; } } catch { /* Start with the working one-cell example. */ }

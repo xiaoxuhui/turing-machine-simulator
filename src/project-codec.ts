@@ -41,8 +41,9 @@ export function validateProjectData(value: unknown): ProjectData {
   }
 
   const project = value as unknown as ProjectData;
+  if (project.specialSymbols !== undefined && typeof project.specialSymbols !== "boolean") throw new Error("特殊字符开关必须为布尔值");
   if (Array.from(project.blankSymbol).length !== 1) throw new Error("空白符必须是一个字符");
-  const terminalStates = { acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
+  const terminalStates = { specialSymbols: project.specialSymbols, acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
   const parsed = parseTransitions(project.rules, terminalStates);
   if (parsed.errors.length) throw new Error(parsed.errors.slice(0, 4).join("；"));
   const initialState = resolveInitialState(parsed, project.initialState);

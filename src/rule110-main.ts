@@ -48,7 +48,8 @@ document.querySelector<HTMLDivElement>("#rule110-app")!.innerHTML = `
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const value = (id: string) => byId<HTMLInputElement | HTMLTextAreaElement>(id).value;
-const source = (): MachineProjectFields => Object.fromEntries(editorFields.map(field => [field, value(field)])) as unknown as MachineProjectFields;
+let specialSymbols = true;
+const source = (): MachineProjectFields => ({ ...Object.fromEntries(editorFields.map(field => [field, value(field)])), specialSymbols }) as unknown as MachineProjectFields;
 const diagnostics = attachRuleDiagnostics(byId<HTMLTextAreaElement>("rules"));
 attachSpaceIndentation(byId<HTMLTextAreaElement>("rules"));
 let worker: Worker | undefined, ticket = 0, busy = false, compiled: { packed: PackedWords; stats?: Compiled110["stats"]; source?: MachineProjectFields } | undefined;
@@ -84,7 +85,7 @@ function persist(): void {
   if (stale) setText("resultStatus", "输入已修改；请重新转换。下方仍保留上次结果。");
   buttons();
 }
-function fill(project: MachineProjectFields): void { for (const field of editorFields) byId<HTMLInputElement>(field).value = project[field]; persist(); }
+function fill(project: MachineProjectFields): void { specialSymbols = project.specialSymbols !== false; for (const field of editorFields) byId<HTMLInputElement>(field).value = project[field]; persist(); }
 for (const field of editorFields) byId(field).addEventListener("input", persist);
 let restored = defaultSource;
 try { const data = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (data && editorFields.every(field => typeof data[field] === "string")) restored = data; } catch { /* Start with the editable example. */ }

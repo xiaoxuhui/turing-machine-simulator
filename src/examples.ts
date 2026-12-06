@@ -5,6 +5,7 @@ import { exampleLevelId } from "./example-level-links";
 import { busyBeaverExamples } from "./busy-beaver-examples";
 
 export interface ExampleProject {
+  specialSymbols?: boolean;
   category?: "基础示例" | "函数教程" | "一进制运算" | "二进制运算" | "猜想验证" | "数列生成" | "关卡示例" | "忙碌海狸";
   sourceUrl?: string;
   unavailableReason?: string;

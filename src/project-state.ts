@@ -1,4 +1,5 @@
 export interface MachineProjectFields {
+  specialSymbols?: boolean;
   input: string;
   blankSymbol: string;
   initialState: string;
@@ -17,6 +18,7 @@ export function machineProjectKey(project: MachineProjectFields): string {
     project.rejectStates,
     project.haltStates,
     project.rules,
+    project.specialSymbols !== false,
   ]);
 }
 

@@ -158,6 +158,8 @@ textarea { width: 100%; min-height: 0; resize: vertical; font-family: "Cascadia 
 .lambda-aux-option { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .lambda-aux-option input { margin: 0; }
 .cell.auxiliary-cell { color: #8b95a3; background: #f5f7fa; }
+.tape.named-symbols .cell { flex-basis: 64px; font-size: 18px; }
+.tape.show-all.named-symbols .cell { flex-basis: 64px; font-size: 15px; }
 .universal-source { min-height: 70px; }
 .converter-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
 .converter-heading h2 { margin: 0 0 6px; font-size: 18px; }

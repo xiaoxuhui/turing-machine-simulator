@@ -13,14 +13,14 @@ export function loadEditorDraft(storage: Pick<Storage, "getItem">): MachineProje
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
     const draft = data as Record<string, unknown>;
     if (draft.version !== 1 || editorFields.some(field => typeof draft[field] !== "string")) return null;
-    return Object.fromEntries(editorFields.map(field => [field, draft[field]])) as unknown as MachineProjectFields;
+    return { ...Object.fromEntries(editorFields.map(field => [field, draft[field]])), ...(typeof draft.specialSymbols === "boolean" ? { specialSymbols: draft.specialSymbols } : {}) } as unknown as MachineProjectFields;
   } catch {
     return null;
   }
 }
 
 export function saveEditorDraft(storage: Pick<Storage, "setItem">, draft: MachineProjectFields): string | null {
-  const content = JSON.stringify({ version: 1, ...Object.fromEntries(editorFields.map(field => [field, draft[field]])) });
+  const content = JSON.stringify({ version: 1, ...Object.fromEntries(editorFields.map(field => [field, draft[field]])), ...(typeof draft.specialSymbols === "boolean" ? { specialSymbols: draft.specialSymbols } : {}) });
   queueArchive({ kind: "draft", title: "实验台编辑草稿", content });
   try {
     storage.setItem(DRAFT_KEY, content);

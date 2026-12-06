@@ -1,7 +1,7 @@
 import type { RouteTrace } from "./route-controller";
 import { routeCanvasSize, routeSampleIndex } from "./route-view";
 import { ROUTE_BLANK_COLOR, routeHeadColor } from "./route-colors";
-import { visibleTapeSymbol } from "./symbol-annotations";
+import { visibleTapeSymbolWithMode as visibleTapeSymbol } from "./symbol-annotations";
 
 export function traceValueAt(steps: Float64Array, values: Uint32Array, step: number): number {
   let left = 0, right = steps.length;
@@ -23,12 +23,12 @@ export class RouteTraceView {
     const step = this.rowOffset + Math.floor((this.viewport.scrollTop + event.clientY - rect.top) / 2);
     const position = this.min + Math.floor((this.viewport.scrollLeft + event.clientX - rect.left) / 8);
     if (step < 0 || step >= this.trace.heads.length || position > this.max) return;
-    this.canvas.title = `第 ${step} 步 · 位置 ${position} · ${JSON.stringify(visibleTapeSymbol(this.symbol(step, position)))} · 状态 ${this.trace.states[this.trace.stateIds[step]]} · 读写头 ${this.trace.heads[step]}`;
+    this.canvas.title = `第 ${step} 步 · 位置 ${position} · ${JSON.stringify(visibleTapeSymbol(this.symbol(step, position), this.specialSymbols))} · 状态 ${this.trace.states[this.trace.stateIds[step]]} · 读写头 ${this.trace.heads[step]}`;
   };
 
   constructor(private readonly viewport: HTMLElement, private readonly surface: HTMLElement, private readonly canvas: HTMLCanvasElement,
     private readonly trace: RouteTrace, private readonly min: number, private readonly max: number,
-    private readonly colors: Map<string, string>, private readonly visible: (message: string) => void) {
+    private readonly colors: Map<string, string>, private readonly visible: (message: string) => void, private readonly specialSymbols = true) {
     this.columns = new Map(trace.columns.map(column => [column.position, column]));
     viewport.addEventListener("scroll", this.onScroll);
     canvas.addEventListener("mousemove", this.onHover);

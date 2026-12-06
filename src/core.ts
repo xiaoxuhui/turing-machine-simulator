@@ -13,6 +13,7 @@ export interface Transition {
 }
 
 export interface MachineDefinition {
+  specialSymbols?: boolean;
   blankSymbol: string;
   initialState: string;
   acceptStates: string[];
@@ -113,18 +114,22 @@ export class TuringMachine {
     return undefined;
   }
 
-  step(): StepResult {
-    const terminal = this.terminalReason();
-    if (terminal) return { stopped: true, reason: terminal };
-
-    const readSymbol = this.tape.read(this.headPosition);
-    const match = (state: string) => this.index.get(state)?.get(readSymbol) ?? this.index.get(state)?.get("");
-    let transition = match(this.currentState);
+  transitionFor(state: string, readSymbol: string): Transition | undefined {
+    const match = (name: string) => this.index.get(name)?.get(readSymbol) ?? this.index.get(name)?.get("");
+    let transition = match(state);
     if (!transition) for (const scope of this.scopedStates) {
-      if (this.currentState.startsWith(scope.slice(0, -1))) transition = match(scope);
+      if (state.startsWith(scope.slice(0, -1))) transition = match(scope);
       if (transition) break;
     }
     transition ??= match("");
+    return transition;
+  }
+
+  step(): StepResult {
+    const terminal = this.terminalReason();
+    if (terminal) return { stopped: true, reason: terminal };
+    const readSymbol = this.tape.read(this.headPosition);
+    const transition = this.transitionFor(this.currentState, readSymbol);
     if (!transition) return { stopped: true, reason: "missing-transition" };
 
     const headBefore = this.headPosition;
@@ -161,6 +166,7 @@ export interface ParseResult {
 }
 
 export interface ParseOptions {
+  specialSymbols?: boolean;
   haltStates?: string[];
   acceptStates?: string[];
   rejectStates?: string[];
@@ -175,7 +181,7 @@ export function resolveInitialState(parsed: ParseResult, requested: string): str
 }
 
 export function parseTransitions(source: string, options: ParseOptions = {}): ParseResult {
-  const program = parseRuleFunctions(source, options, parseTransitions);
+  const program = parseRuleFunctions(source, options, line => parseTransitions(line, options));
   if (program) return program;
   const transitions: Transition[] = [];
   const errors: string[] = [];
@@ -183,19 +189,20 @@ export function parseTransitions(source: string, options: ParseOptions = {}): Pa
   source.split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
     if (!line || line.startsWith("#")) return;
-    const { text, restore } = protectSymbolAnnotations(line);
+    const special = options.specialSymbols !== false;
+    const { text, restore } = special ? protectSymbolAnnotations(line) : { text: line, restore: (s: string) => s };
     const match = expandImplicitRead(text).match(/^([^,]*),([^,]*?)\s*->\s*([^,]+)(?:,([^,]*)(?:,\s*([LRNlrn*]?)\s*)?)?$/);
     if (!match || !match[3].trim()) {
       errors.push(`第 ${index + 1} 行：${transitionFormatError(line)}`);
       return;
     }
     const fromField = match[1].trim(), readField = match[2].trim();
-    const fromState = fromField === "*" ? "" : restore(fromField);
-    const readSymbol = readField === "*" ? "" : decodeRuleSymbol(restore(readField));
+    const fromState = special && fromField === "*" ? "" : restore(fromField);
+    const readSymbol = (special && readField === "*") || expandImplicitRead(text) !== text ? "" : decodeRuleSymbol(restore(readField), special);
     const toState = restore(match[3].trim());
     const writeField = match[4]?.trim(), directionField = match[5]?.trim();
     const shortMove = match[5] === undefined && /^[RLrl]$/.test(writeField ?? "");
-    const writeSymbol = shortMove || !writeField || writeField === "*" ? readSymbol : decodeRuleSymbol(restore(writeField));
+    const writeSymbol = shortMove || !writeField || special && writeField === "*" ? readSymbol : decodeRuleSymbol(restore(writeField), special);
     const direction = shortMove ? writeField! : !directionField || directionField === "*" ? "N" : directionField;
     const transition: Transition = {
       fromState,
@@ -214,8 +221,8 @@ export function parseTransitions(source: string, options: ParseOptions = {}): Pa
   return { transitions, errors };
 }
 
-export function inputToTape(input: string, blankSymbol: string): Array<[number, string]> {
-  return splitInputSymbols(input).flatMap((symbol, position) =>
+export function inputToTape(input: string, blankSymbol: string, specialSymbols = true): Array<[number, string]> {
+  return splitInputSymbols(input, specialSymbols).flatMap((symbol, position) =>
     symbol === blankSymbol ? [] : ([[position, symbol]] as Array<[number, string]>),
   );
 }

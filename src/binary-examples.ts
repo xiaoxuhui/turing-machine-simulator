@@ -128,7 +128,7 @@ class BinaryProgram extends TapeStackProgram {
   }
 
   print(result: TapeStack): string {
-    const reversed = this.digits(), write = this.label(), first = this.label();
+    const reversed = this.digits(undefined, "输出时恢复高位在左的数位"), write = this.label(), first = this.label();
     this.take(reversed, bit => this.emit(bit, write), this.end, write);
     this.take(reversed, bit => bit === "0" ? first : this.emit(bit, write), this.emit("0", this.end), first);
     this.describe(first, "输出的第一位尚未确定：跳过前导 0，首次遇到 1 才开始输出；若全为 0，输出单个 0。");

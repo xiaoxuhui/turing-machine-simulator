@@ -7,12 +7,12 @@ const split = (s: string) => s.split(",").map(x => x.trim()).filter(Boolean);
 export function machineLifeCircuit(source: MachineProjectFields, left: number, right: number): { circuit: LifeCircuit; machine: Omit<LifeMachineInfo, "period"> } {
   if (!Number.isInteger(left) || !Number.isInteger(right) || left > 0 || right < 0 || right - left + 1 > 64) throw new Error("纸带范围必须包含位置 0，最多 64 格。");
   if ([...source.blankSymbol].length !== 1) throw new Error("空白符必须是一个字符。");
-  const terminals = { haltStates: split(source.haltStates), acceptStates: split(source.acceptStates), rejectStates: split(source.rejectStates) };
+  const terminals = { specialSymbols: source.specialSymbols, haltStates: split(source.haltStates), acceptStates: split(source.acceptStates), rejectStates: split(source.rejectStates) };
   const parsed = parseTransitions(source.rules, terminals);
   if (parsed.errors.length) throw new Error(parsed.errors.slice(0, 4).join("；"));
   const initial = resolveInitialState(parsed, source.initialState);
   if (!initial) throw new Error("请填写初始状态。");
-  const input = source.rules.includes("#(UT.I)") ? [...source.input].map((c, i) => [i, c] as [number, string]) : inputToTape(source.input, source.blankSymbol);
+  const input = source.rules.includes("#(UT.I)") ? [...source.input].map((c, i) => [i, c] as [number, string]) : inputToTape(source.input, source.blankSymbol, source.specialSymbols);
   if (input.some(([x]) => x < left || x > right)) throw new Error("初始输入超出纸带范围，请扩大左右边界。");
   const symbols = [...new Set([source.blankSymbol, ...input.map(([, symbol]) => symbol), ...parsed.transitions.flatMap(r => [r.readSymbol, r.writeSymbol]).filter(Boolean)])];
   const states = [initial], ids = new Map([[initial, 0]]);

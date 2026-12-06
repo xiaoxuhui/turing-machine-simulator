@@ -1,5 +1,5 @@
 import "./styles.css";
-import { compactRuleArrows, decodeRuleSymbol, encodeRuleSymbol, formatTransition } from "./rule-format";
+import { compactRuleArrows, decodeRuleSymbol, encodeRuleSymbol, formatTransitionSymbols, translateSymbolNotation } from "./rule-format";
 import { exampleSource, type ExampleSourceStyle } from "./example-source";
 import { effectiveTapeScroll, headFollowShift, inputToTape, parseTransitions, resolveInitialState, slideDurationMs, tapeWindowCenter, TuringMachine, type MachineDefinition, type StepRecord, type TapeViewMode } from "./core";
 import { examples, type ExampleProject } from "./examples";
@@ -19,14 +19,14 @@ import { renderRuleRows } from "./rule-table";
 import { collectProjectSymbols, renameProjectSymbol } from "./project-symbols";
 import { attachNameTable } from "./name-table";
 import { collectProjectStates, renameProjectState } from "./project-states";
-import { visibleTapeSymbol } from "./symbol-annotations";
+import { visibleTapeSymbolWithMode as visibleTapeSymbol } from "./symbol-annotations";
 import { attachLambdaCalculator } from "./lambda-direct";
 import { loadSpeedPreference, saveSpeedPreference } from "./speed-preference";
 import { editorFields, loadEditorDraft, saveEditorDraft } from "./editor-draft";
 import { attachSpaceIndentation } from "./text-insertion";
 import { attachRuleDiagnostics } from "./rule-diagnostics";
 import { createRoutePalette, routeHeadColor, ROUTE_BLANK_COLOR } from "./route-colors";
-import { exampleVariant, type ExampleNames, type ExampleStructure } from "./example-variants";
+import { exampleVariant, literalArithmeticExample, migrateLiteralArithmetic, type ExampleNames, type ExampleStructure } from "./example-variants";
 import { migrateUnaryExample } from "./unary-example-migration";
 import { requestDownload } from "./download";
 import { captureExistingLocalSaves, readArchive, saveArchive } from "./local-archive";
@@ -132,6 +132,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <label>转移规则 / 函数源码<textarea id="rules" spellcheck="false"></textarea></label>
           <div id="draftStatus" class="hint" role="status"></div>
           <details class="function-help"><summary>函数定义与调用写法</summary>
+            <p id="literalSymbolHelp" hidden>特殊字符已关闭：* 就是一个星号，** 就是两个星号；不会转义或表示任意符号。状态栏的 * 也按名称本身处理。省略读取项仍表示任意读取，省略写入项仍保持原符号；逗号、箭头和移动方向仍是规则结构。</p>
             <p>定义：函数名(初始状态, 退出状态, 可选子函数...):。正常完成后继续调用位置下面，函数内用 ret 指定跳到外部的返回状态。单独调用只写函数名，不写括号。Tab 插入四个空格。</p>
             <pre>追加(q0, 结束):
     q0,1 -&gt; q0,1,R
@@ -142,11 +143,11 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
             <p>初始输入填 111，普通停机状态填 HALT，结果是 11111。初始状态框可指定状态、函数或公开入口，留空才默认从首个顶格调用开始。原来的单状态定义仍兼容，默认走到普通停机态就退出；指定退出状态后，其它普通停机态会终止整个程序。此版本不支持递归。</p>
             <p>q1 后可列子函数名，或写“局部名=函数名”，如 主函数(q0,q1,写=写一):。普通子函数完成后续行；调用处写 写->q1 可直接退出主函数，写 写->H 可直接停机（普通停机状态设为 H），也可用 ret 声明返回。</p>
             <p>前两个位置固定为初始状态、退出状态，后面才是参数：组合(q0,done,移动=右移,函数,完成=finish,状态,1,符号):。类型放在对应参数后面，用逗号分隔。函数或外部状态写 内部名=外部名；符号直接填 1,符号，不用另起内部符号名。移动 是函数调用，完成 则直接跳到外部 finish。仍只写 组合 调用，不带括号。未标类型的等号绑定先查函数，否则按外部状态处理；明确标了类型则核对该类型。函数、状态类型也支持 function/fn、state，符号类型支持 symbol/char。外部状态别名也可用于规则来源；合并后的实际规则不能重复。</p>
-            <p>写入处用 * 保留读取符号，移动处用 * 表示不移动，函数里也一样。目标后只剩一项时，R/L 优先表示移动，其它值表示写入：q0,1-&gt;目标,R 保留 1 并右移；q0,1-&gt;目标,R,* 才写入字母 R、不移动。q0,1-&gt;目标,*,* 保留符号且不移动。写入与移动可分别留空。</p>
-            <p>字面星号多写一个：** 表示字符 *，*** 表示两个星号组成的符号，依此类推。在读取、写入或符号参数中，用 \\s 表示一个普通空格，例如 q0,\\s-&gt;q1,1,R。N 在单字段简写中是写入字符，不是方向，明确不移动可写 *,N 或 *,*。</p>
-            <p>符号可写成 <code>1#(标记)</code>。纸带显示 <code>1</code>，规则按完整符号匹配。写 <code>/#(文字)</code> 或 <code>\\#(文字)</code> 可以显示字面的 <code>#(文字)</code>。在规则里也可以用 <code>/-</code> 或 <code>\\-</code> 写减号，用 <code>//</code> 写斜杠，用 <code>\\\\</code> 写反斜杠。</p>
-            <p>读取项留空或 * 表示任意符号，如 q0,-&gt;q1,*,*；当前状态留空或 * 表示任意状态，如 ,1-&gt;q1,*,*；两项都留空可写 ,-&gt;q1,*,*。来源状态也省略时需保留分隔逗号。明确状态/符号规则优先，然后是明确状态/任意符号，再是任意状态/明确符号，最后两者任意。函数内任意状态只匹配本次调用的局部状态，展开规则里的内部名称前缀.* 表示这个范围。</p>
-            <p>只有状态和目标时可直接写 0.2-&gt;succ，等价于 0.2,*-&gt;succ,*,*：任意读取、保持符号、不移动。succ 是函数则调用，否则切换到普通状态。函数内部也支持，第 13 课有示例。</p>
+            <p data-special-help>写入处用 * 保留读取符号，移动处用 * 表示不移动，函数里也一样。目标后只剩一项时，R/L 优先表示移动，其它值表示写入：q0,1-&gt;目标,R 保留 1 并右移；q0,1-&gt;目标,R,* 才写入字母 R、不移动。q0,1-&gt;目标,*,* 保留符号且不移动。写入与移动可分别留空。</p>
+            <p data-special-help>字面星号多写一个：** 表示字符 *，*** 表示两个星号组成的符号，依此类推。在读取、写入或符号参数中，用 \\s 表示一个普通空格，例如 q0,\\s-&gt;q1,1,R。N 在单字段简写中是写入字符，不是方向，明确不移动可写 *,N 或 *,*。</p>
+            <p data-special-help>符号可写成 <code>1#(标记)</code>。纸带显示 <code>1</code>，规则按完整符号匹配。写 <code>/#(文字)</code> 或 <code>\\#(文字)</code> 可以显示字面的 <code>#(文字)</code>。在规则里也可以用 <code>/-</code> 或 <code>\\-</code> 写减号，用 <code>//</code> 写斜杠，用 <code>\\\\</code> 写反斜杠。</p>
+            <p data-special-help>读取项留空或 * 表示任意符号，如 q0,-&gt;q1,*,*；当前状态留空或 * 表示任意状态，如 ,1-&gt;q1,*,*；两项都留空可写 ,-&gt;q1,*,*。来源状态也省略时需保留分隔逗号。明确状态/符号规则优先，然后是明确状态/任意符号，再是任意状态/明确符号，最后两者任意。函数内任意状态只匹配本次调用的局部状态，展开规则里的内部名称前缀.* 表示这个范围。</p>
+            <p data-special-help>只有状态和目标时可直接写 0.2-&gt;succ，等价于 0.2,*-&gt;succ,*,*：任意读取、保持符号、不移动。succ 是函数则调用，否则切换到普通状态。函数内部也支持，第 13 课有示例。</p>
             <p>顶层表达式跳到函数时，先找后面最近的同名裸调用：有就跳到那一行，执行后继续它下面；没有则在当前表达式处调用，完成后继续下一行。同状态、不同读取符号的分支可以分开写，仍共用状态入口；相同状态和读取符号再次出现，才开始下一个独立表达式。</p>
             <p>函数体也可混写规则和裸调用：状态跳到子函数时，先找当前函数体下面最近的同名或同一绑定函数的调用；没有则就地调用后续行。裸调用完成后执行下面的表达式或调用。函数头指定初始状态，普通局部状态仍可循环。</p>
             <p>复用公共规则块时可在顶层写“入口状态: 公共函数 -&gt; 续接状态”。它直接把入口连接到函数，完成后转到指定状态，不增加额外读写或移动步骤。多个入口可复用一个函数并分别续接。</p>
@@ -182,7 +183,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
           <div class="table-heading"><strong>结构化规则表</strong><button id="addRule" class="btn">＋ 新增规则</button></div>
           <div id="ruleTable" class="rule-table"></div>
           <div id="ruleCount" class="hint" role="status"></div>
-          <div class="editor-actions"><button id="apply" class="btn primary">应用并重置</button><button data-save-local class="btn">保存存档</button><button id="clear" class="btn danger">清空规则</button><span id="errors" class="error"></span></div>
+          <div class="editor-actions"><button id="apply" class="btn primary">应用并重置</button><button id="specialSymbols" class="btn" aria-pressed="true" title="关闭后星号、引号、斜杠、反斜杠和隐藏标记按原文匹配；逗号与箭头仍分隔规则">特殊字符：开</button><button data-save-local class="btn">保存存档</button><button id="clear" class="btn danger">清空规则</button><span id="errors" class="error"></span></div>
           <div id="universalResult" hidden><label for="universalOutput">通用图灵机输出（实际终态名称/当前结果）<textarea id="universalOutput" rows="2" readonly spellcheck="false"></textarea></label><p id="universalStatus" class="hint" role="status"></p></div>
           <div class="hint">快捷键：空格运行/暂停，Alt + → 单步，Ctrl + R 重置（输入框聚焦时不触发）。</div>
         </section>
@@ -197,7 +198,7 @@ document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
             <label style="margin-top:10px">示例源码<select id="exampleSourceStyle"><option value="plain">无注释</option><option value="commented">有注释</option></select></label>
             <div id="exampleProgramOptions">
               <label style="margin-top:10px">状态名称<select id="exampleStateNames"><option value="descriptive">示例原名</option><option value="numeric">数字状态名</option></select></label>
-              <label style="margin-top:10px">程序结构<select id="exampleStructure"><option value="original">保留示例结构</option><option value="flat">无函数（展开规则）</option><option value="functions">公共函数（提取重复代码）</option></select></label>
+              <label style="margin-top:10px">程序结构<select id="exampleStructure"><option value="original">保留示例结构</option><option value="flat" selected>无函数（展开规则）</option><option value="functions">公共函数（提取重复代码）</option></select></label>
               <p class="hint">适用于所有示例。公共函数只定义一次，各入口指定自己的续接状态；无重复块时保留原规则。选择后点击“加载此示例”。</p>
             </div>
             <p id="exampleNote" class="example-note"></p>
@@ -279,10 +280,16 @@ const ruleDiagnosticView = attachRuleDiagnostics(byId<HTMLTextAreaElement>("rule
 
 const nameTranslationInput = byId<HTMLTextAreaElement>("nameTranslationInput");
 const nameTranslationOutput = byId<HTMLTextAreaElement>("nameTranslationOutput");
-nameTranslationInput.addEventListener("input", () => {
-  nameTranslationOutput.value = nameTranslationInput.value.split("\n")
-    .map(line => visibleTapeSymbol(decodeRuleSymbol(line))).join("\n");
-});
+function updateNameTranslation(): void {
+  nameTranslationOutput.value = translateSymbolNotation(nameTranslationInput.value, collectProject().specialSymbols);
+}
+nameTranslationInput.addEventListener("input", updateNameTranslation);
+function syncSymbolHelp(): void {
+  const special = collectProject().specialSymbols !== false;
+  byId("literalSymbolHelp").hidden = special;
+  document.querySelectorAll<HTMLElement>("[data-special-help]").forEach(help => { help.hidden = !special; });
+  updateNameTranslation();
+}
 
 function collectProject(): ProjectData {
   return {
@@ -297,6 +304,7 @@ function collectProject(): ProjectData {
     rejectStates: value("rejectStates"),
     haltStates: value("haltStates"),
     rules: value("rules"),
+    specialSymbols: byId("specialSymbols").getAttribute("aria-pressed") !== "false",
     maxSteps: byId<HTMLInputElement>("unlimitedSteps").checked ? null : Number(value("maxSteps")) || 10000,
     speed: Number(value("speed")) || 5,
     ...(currentOriginLevelId ? { campaignLevelId: currentOriginLevelId } : {}),
@@ -331,6 +339,11 @@ async function rememberPreviousProject(): Promise<void> {
 }
 
 function fillProject(project: ProjectData | ExampleProject, rememberPrevious = true): void {
+  project = migrateLiteralArithmetic(project, Object.values(examples));
+  const special = project.specialSymbols !== false;
+  byId("specialSymbols").setAttribute("aria-pressed", String(special));
+  byId("specialSymbols").textContent = `特殊字符：${special ? "开" : "关"}`;
+  syncSymbolHelp();
   if (rememberPrevious) void rememberPreviousProject().catch(() => {
     byId("labHistoryStatus").textContent = "上次内容仍保留在本页，但未能存入本地，请下载备份。";
   });
@@ -364,7 +377,7 @@ function createMachine(preparedRules?: ReturnType<typeof parseTransitions>): boo
   pause();
   let project = collectProject();
   persistEditorDraft();
-  let terminalStates = { acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
+  let terminalStates = { specialSymbols: project.specialSymbols, acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
   let parsed = preparedRules ?? parseTransitions(project.rules, terminalStates);
   const rawUniversal = isUniversalTextProject(project.rules);
   if (rawUniversal) {
@@ -375,7 +388,7 @@ function createMachine(preparedRules?: ReturnType<typeof parseTransitions>): boo
         const generated = makeUniversalTextProject(project.input);
         project = { ...project, ...(project.campaignLevelId ? keyboardCampaignProject(shortCampaignProject(generated)) : generated), speed: project.speed };
         fillProject(project, false);
-        terminalStates = { acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
+        terminalStates = { specialSymbols: project.specialSymbols, acceptStates: splitStates(project.acceptStates), rejectStates: splitStates(project.rejectStates), haltStates: splitStates(project.haltStates) };
         parsed = parseTransitions(project.rules, terminalStates);
       }
     } catch (error) {
@@ -398,7 +411,7 @@ function createMachine(preparedRules?: ReturnType<typeof parseTransitions>): boo
     transitions: parsed.transitions,
   };
   try {
-    machine = new TuringMachine(definition, rawUniversal ? [...project.input].map((char, index) => [index, char]) : inputToTape(project.input, project.blankSymbol));
+    machine = new TuringMachine(definition, rawUniversal ? [...project.input].map((char, index) => [index, char]) : inputToTape(project.input, project.blankSymbol, project.specialSymbols));
   } catch (error) {
     byId("errors").textContent = error instanceof Error ? error.message : "无法创建机器";
     return false;
@@ -475,7 +488,7 @@ function placeTile(slot: number, tileId: string): void {
 function generatePuzzle(): void {
   if (!machine) return;
   const steps = Math.min(30, Math.max(1, Number(value("puzzleSteps")) || 10));
-  tilePuzzle = buildTilePuzzle(machine.definition, inputToTape(value("input"), machine.definition.blankSymbol), steps, 1);
+  tilePuzzle = buildTilePuzzle(machine.definition, inputToTape(value("input"), machine.definition.blankSymbol, machine.definition.specialSymbols), steps, 1);
   placedTiles = Array(tilePuzzle.solution.length).fill(null);
   selectedTileId = null;
   solutionVisible = false;
@@ -498,7 +511,7 @@ function drawRoute({ frames, min, max, symbols, trace }: RouteComplete): void {
   const colors = createRoutePalette(symbols, routeBlankSymbol);
   if (trace) {
     routeTraceView = new RouteTraceView(byId("routeViewport"), byId("routeSurface"), canvas, trace, min, max, colors,
-      message => { byId("routeWindow").textContent = message; });
+      message => { byId("routeWindow").textContent = message; }, lastRouteRequest?.definition.specialSymbols);
     const full = value("routeViewMode") === "all";
     routeTraceView.setFull(full);
     byId("routeFullControls").hidden = !full;
@@ -583,14 +596,14 @@ function generateRoute(): void {
   const maxSteps = normalizeRouteSteps(Number(value("routeSteps")));
   byId<HTMLInputElement>("routeSteps").value = String(maxSteps);
   routeBlankSymbol = machine.definition.blankSymbol;
-  const initialTape = inputToTape(value("input"), machine.definition.blankSymbol);
+  const initialTape = inputToTape(value("input"), machine.definition.blankSymbol, machine.definition.specialSymbols);
   lastRouteRequest = { definition: machine.definition, initialTape, maxSteps, full: value("routeViewMode") === "all" };
   lastRouteResult = undefined;
   routeController.start(lastRouteRequest);
 }
 
 function tapeLabel(position: number): string {
-  return lambdaDisplay?.get(position) ?? visibleTapeSymbol(machine?.tape.read(position) ?? value("blankSymbol") ?? "□");
+  return lambdaDisplay?.get(position) ?? visibleTapeSymbol(machine?.tape.read(position) ?? value("blankSymbol") ?? "□", machine?.definition.specialSymbols);
 }
 
 function tapePositions(): number[] {
@@ -616,6 +629,7 @@ function renderTape(): void {
     ? fullTapeDisplay(machine?.tape.entries() ?? [], head, tapeLabel, Boolean(appliedLambda) && !byId<HTMLInputElement>("lambdaAuxCells").checked)
     : tapePositions().map(position => ({ position }));
   const positions = items.flatMap(item => "position" in item ? [item.position] : []);
+  tape.classList.toggle("named-symbols", positions.some(position => [...tapeLabel(position)].length > 1));
   for (const item of items) {
     if (!("position" in item)) {
       const gap = document.createElement("span"); gap.className = "tape-gap";
@@ -628,6 +642,8 @@ function renderTape(): void {
     cell.innerHTML = `<span class="cell-index">${position}</span>`;
     const symbol = document.createElement("span");
     const label = tapeLabel(position);
+    const labelWidth = [...label].reduce((width, char) => width + (char.codePointAt(0)! < 128 ? .6 : 1), 0);
+    if (labelWidth > 3) symbol.style.fontSize = `${Math.max(11, Math.floor(54 / labelWidth))}px`;
     symbol.textContent = label === "" && appliedLambda ? "◇" : label;
     if (label === "" && appliedLambda) { cell.classList.add("auxiliary-cell"); cell.title = "辅助标记；格号仍是实际纸带位置"; }
     cell.append(symbol);
@@ -688,12 +704,12 @@ function renderCompiledProgram(parsed: ReturnType<typeof parseTransitions>): voi
   mapping.value = parsed.internalNames?.length
     ? parsed.internalNames.map(item => `${item.source} → ${item.actual}  [${item.context}]`).join("\n")
     : [...new Set(parsed.transitions.flatMap(rule => [rule.fromState, rule.toState]))].map(state => `${state || "*（任意状态）"} → ${state || "*（任意状态）"}`).join("\n");
-  source.value = parsed.transitions.map(formatTransition).join("\n");
+  source.value = parsed.transitions.map(rule => formatTransitionSymbols(rule, collectProject().specialSymbols)).join("\n");
 }
 
 let stopRuleRows: (() => void) | undefined;
 let tableRules: ReturnType<typeof parseTransitions>;
-const editorParseOptions = () => ({ acceptStates: splitStates(value("acceptStates")), rejectStates: splitStates(value("rejectStates")), haltStates: splitStates(value("haltStates")) });
+const editorParseOptions = () => ({ specialSymbols: collectProject().specialSymbols, acceptStates: splitStates(value("acceptStates")), rejectStates: splitStates(value("rejectStates")), haltStates: splitStates(value("haltStates")) });
 const renderSymbolTable = attachNameTable(byId("symbolTable"), () => {
   const project = collectProject();
   const invalid = Boolean(tableRules.errors.length);
@@ -714,7 +730,7 @@ const renderSymbolTable = attachNameTable(byId("symbolTable"), () => {
   byId<HTMLInputElement>("input").value = renamed.input;
   byId<HTMLInputElement>("blankSymbol").value = renamed.blankSymbol;
   createMachine(parsed);
-}, { title: "符号表", field: "符号", columns: ["符号", "读取", "写入", "其它用途", "改为"], encode: encodeRuleSymbol, decode: decodeRuleSymbol });
+}, { title: "符号表", field: "符号", columns: ["符号", "读取", "写入", "其它用途", "改为"], encode: symbol => encodeRuleSymbol(symbol, collectProject().specialSymbols), decode: symbol => decodeRuleSymbol(symbol, collectProject().specialSymbols) });
 
 const renderStateTable = attachNameTable(byId("stateTable"), () => {
   const project = collectProject();
@@ -727,7 +743,7 @@ const renderStateTable = attachNameTable(byId("stateTable"), () => {
 }, (from, to) => {
   const project = collectProject();
   const renamed = renameProjectState(project, tableRules, from, to);
-  const parsed = parseTransitions(renamed.rules);
+  const parsed = parseTransitions(renamed.rules, editorParseOptions());
   if (parsed.errors.length) throw new Error(parsed.errors[0]);
   if (!resolveInitialState(parsed, renamed.initialState)) throw new Error("请先填写初始状态。");
   if ([...project.blankSymbol].length !== 1) throw new Error("空白符必须是一个字符。");
@@ -757,13 +773,14 @@ function renderRuleTable(parsed = parseTransitions(value("rules"), editorParseOp
   byId("ruleCount").textContent = `共 ${parsed.transitions.length} 条 · 向下滚动查看全部规则`;
   const header = `<div class="rule-row rule-head"><span>当前状态</span><span>读取</span><span>下一状态</span><span>写入</span><span>移动</span><span></span></div>`;
   const disabled = parsed.hasFunctions ? " disabled" : "";
+  const special = collectProject().specialSymbols !== false;
   stopRuleRows = renderRuleRows(host, header, parsed.transitions.length, index => {
     const rule = parsed.transitions[index];
     return `<div class="rule-row rule-data-row" data-index="${index}">
-      <input${disabled} aria-label="规则 ${index + 1} 当前状态" placeholder="* 任意状态" title="留空或 *：任意状态" value="${escapeAttribute(rule.fromState || "*")}" />
-      <input${disabled} aria-label="规则 ${index + 1} 读取符号" placeholder="* 任意符号" title="留空或 *：任意符号；**：字面星号，***：两个星号" value="${escapeAttribute(rule.readSymbol ? encodeRuleSymbol(rule.readSymbol) : "*")}" />
+      <input${disabled} aria-label="规则 ${index + 1} 当前状态" placeholder="留空：任意状态" title="${special ? "留空或 *：任意状态" : "* 是字面状态名；留空表示任意状态"}" value="${escapeAttribute(rule.fromState || (special ? "*" : ""))}" />
+      <input${disabled} aria-label="规则 ${index + 1} 读取符号" placeholder="留空：任意符号" title="${special ? "* 任意符号；** 字面星号" : "按原文读取，不转义"}" value="${escapeAttribute(rule.readSymbol ? encodeRuleSymbol(rule.readSymbol, special) : special ? "*" : "")}" />
       <input${disabled} aria-label="规则 ${index + 1} 下一状态" value="${escapeAttribute(rule.toState)}" />
-      <input${disabled} aria-label="规则 ${index + 1} 写入符号" placeholder="* 保持读取符号" title="* 保持符号；** 写入字面星号，*** 写入两个星号" value="${escapeAttribute(rule.writeSymbol ? encodeRuleSymbol(rule.writeSymbol) : "*")}" />
+      <input${disabled} aria-label="规则 ${index + 1} 写入符号" placeholder="留空：保持符号" title="${special ? "* 保持符号；** 字面星号" : "按原文写入，不转义"}" value="${escapeAttribute(rule.writeSymbol ? encodeRuleSymbol(rule.writeSymbol, special) : special ? "*" : "")}" />
       <select${disabled} aria-label="规则 ${index + 1} 移动方向"><option value="">默认：不移动</option><option value="*">*：不移动</option><option${rule.direction === "L" ? " selected" : ""}>L</option><option${rule.direction === "R" ? " selected" : ""}>R</option><option${rule.direction === "N" ? " selected" : ""}>N</option></select>
       <button${disabled} class="delete-rule" aria-label="删除规则 ${index + 1}">×</button>
     </div>`;
@@ -1057,6 +1074,12 @@ byId("addRule").addEventListener("click", () => {
   handleEditorInput();
 });
 for (const field of editorFields) byId(field).addEventListener("input", handleEditorInput);
+byId("specialSymbols").addEventListener("click", () => {
+  const button = byId("specialSymbols"), enabled = button.getAttribute("aria-pressed") === "false";
+  button.setAttribute("aria-pressed", String(enabled)); button.textContent = `特殊字符：${enabled ? "开" : "关"}`;
+  syncSymbolHelp();
+  handleEditorInput();
+});
 byId("compiledProgram").addEventListener("toggle", () => renderRuleTable());
 attachRuleTableEditing();
 attachSpaceIndentation(byId<HTMLTextAreaElement>("rules"));
@@ -1070,7 +1093,9 @@ byId("maxSteps").addEventListener("change", () => {
   if (storageError) byId("errors").textContent = storageError;
 });
 function selectedExample(): ExampleProject {
-  return exampleVariant(examples[value("example")], value("exampleStateNames") as ExampleNames, value("exampleStructure") as ExampleStructure);
+  const structure = value("exampleStructure") as ExampleStructure;
+  const project = exampleVariant(examples[value("example")], value("exampleStateNames") as ExampleNames, structure);
+  return structure === "flat" ? literalArithmeticExample(project) : project;
 }
 function previewExample(): void {
   const project = examples[value("example")];
@@ -1085,13 +1110,16 @@ function previewExample(): void {
   for (const id of ["exampleStateNames", "exampleStructure", "exampleSourceStyle"]) byId<HTMLSelectElement>(id).disabled = previous || Boolean(project.unavailableReason);
   byId("exampleLearningLinks").hidden = !project.campaignLevelId;
   if (project.campaignLevelId) {
-    byId<HTMLAnchorElement>("examplePrinciple").href = `./principles.html?example=${encodeURIComponent(value("example"))}`;
+    byId<HTMLAnchorElement>("examplePrinciple").href = `./principles.html?example=${encodeURIComponent(value("example"))}&names=${encodeURIComponent(value("exampleStateNames"))}`;
     byId<HTMLAnchorElement>("exampleCampaign").href = `./campaign.html?level=${encodeURIComponent(project.campaignLevelId)}`;
   }
   byId("exampleRecordLinks").hidden = !project.sourceUrl;
   if (project.sourceUrl) byId<HTMLAnchorElement>("exampleRecordSource").href = project.sourceUrl;
 }
-byId("example").addEventListener("change", previewExample);
+byId("example").addEventListener("change", () => {
+  byId<HTMLSelectElement>("exampleStructure").value = examples[value("example")].category === "函数教程" ? "original" : "flat";
+  previewExample();
+});
 byId("exampleStateNames").addEventListener("change", previewExample);
 byId("exampleStructure").addEventListener("change", previewExample);
 byId("exampleLoadSource").addEventListener("change", previewExample);
@@ -1281,7 +1309,7 @@ attachLocalArchive({
     const previous = collectProject();
     await rememberPreviousProject();
     fillProject({ ...previous, ...data, campaignLevelId: typeof data.campaignLevelId === "string" ? data.campaignLevelId : undefined, format: "turing-machine-simulator", version: 1 } as ProjectData, false);
-    saveEditorDraft(localStorage, Object.fromEntries(editorFields.map(field => [field, value(field)])) as ReturnType<typeof loadEditorDraft> & object);
+    persistEditorDraft();
     createMachine();
   },
 });

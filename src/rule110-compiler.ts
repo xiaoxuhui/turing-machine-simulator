@@ -12,14 +12,14 @@ const split = (value: string) => value.split(",").map(value => value.trim()).fil
 /** Finite transition-table normalization, not execution of the input program. */
 export function normalizeCompilerMachine(project: MachineProjectFields): CompilerMachine {
   if ([...project.blankSymbol].length !== 1) throw new Error("空白符必须是一个字符。");
-  const options = { haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) };
+  const options = { specialSymbols: project.specialSymbols, haltStates: split(project.haltStates), acceptStates: split(project.acceptStates), rejectStates: split(project.rejectStates) };
   const parsed = parseTransitions(project.rules, options);
   if (parsed.errors.length) throw new Error(parsed.errors.slice(0, 4).join("；"));
   const initialState = resolveInitialState(parsed, project.initialState);
   if (!initialState) throw new Error("请填写初始状态。");
   const tape = project.rules.includes("#(UT.I)")
     ? [...project.input].flatMap((char, index): Array<[number, string]> => char === project.blankSymbol ? [] : [[index, char]])
-    : inputToTape(project.input, project.blankSymbol);
+    : inputToTape(project.input, project.blankSymbol, project.specialSymbols);
   const symbols = [...new Set([project.blankSymbol, ...tape.map(([, symbol]) => symbol), ...parsed.transitions.flatMap(rule => [rule.readSymbol, rule.writeSymbol]).filter(Boolean)])];
   const states = [initialState], ids = new Map([[initialState, 0]]);
   const transitions: CompilerMachine["transitions"] = [];
