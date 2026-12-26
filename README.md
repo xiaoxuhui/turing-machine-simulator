@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/actions/workflow/status/xiaoxuhui/turing-machine-simulator/CI.yml?branch=main" alt="CI">
+  <img src="https://img.shields.io/github/actions/workflow/status/xiaoxuhui/turing-machine-simulator/manual-ci.yml?branch=main" alt="CI">
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
   <img src="https://img.shields.io/badge/version-0.6.0-blue.svg" alt="Version">
   <img src="https://img.shields.io/badge/node-%3E%3D20.19-brightgreen.svg" alt="Node">
@@ -17,9 +17,7 @@
 
 ## 在线演示
 
-部署在 GitHub Pages 上：[https://xiaoxuhui.github.io/turing-machine-simulator/](https://xiaoxuhui.github.io/turing-machine-simulator/)
-
-（演示站点在你于仓库 **Settings → Pages** 中启用 GitHub Pages、并选择 `main` 分支的 `/（root）` 或配置部署工作流后生效。）
+[打开网页版](https://38.47.238.74/game-hub/games/turing/index.html) · [下载游戏大厅 APK](https://38.47.238.74/game-hub/game-hub.apk)
 
 ## 功能
 

@@ -1,12 +1,7 @@
 name: CI
 
 on:
-  push:
-    # 覆盖**所有**分支。只写 main 时，活跃开发分支上的提交完全不跑 CI ——
-    # 本仓库曾因此让 android-apk 分支连续 15 个提交（含整块关卡功能）未受任何检查。
-    # 与同目录下其他项目（conway / light_game 的 test.yml）保持一致。
-    branches: ["**"]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

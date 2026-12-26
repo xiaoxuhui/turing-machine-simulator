@@ -1,8 +1,6 @@
-name: Daily repository maintenance
+name: Manual repository maintenance
 
 on:
-  schedule:
-    - cron: '0 22 * * *'
   workflow_dispatch:
 
 permissions:

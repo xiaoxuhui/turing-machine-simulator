@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/actions/workflow/status/xiaoxuhui/turing-machine-simulator/CI.yml?branch=main" alt="CI">
+  <img src="https://img.shields.io/github/actions/workflow/status/xiaoxuhui/turing-machine-simulator/manual-ci.yml?branch=main" alt="CI">
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
   <img src="https://img.shields.io/badge/version-0.6.0-blue.svg" alt="Version">
   <img src="https://img.shields.io/badge/node-%3E%3D20.19-brightgreen.svg" alt="Node">
@@ -17,9 +17,7 @@ A visual, programmable single-tape deterministic Turing machine simulator.
 
 ## Live Demo
 
-Hosted on GitHub Pages: [https://xiaoxuhui.github.io/turing-machine-simulator/](https://xiaoxuhui.github.io/turing-machine-simulator/)
-
-(The demo goes live after you enable GitHub Pages in the repo's **Settings → Pages** and pick the `main` branch root, or wire up a deploy workflow.)
+[Play online](https://38.47.238.74/game-hub/games/turing/index.html) · [Download Game Hub APK](https://38.47.238.74/game-hub/game-hub.apk)
 
 ## Features
 

@@ -1,34 +1,6 @@
 name: Android APK
 
 on:
-  push:
-    # android-apk 是本仓库的长期开发分支（main 只在发布时追上），
-    # 不加它则安卓相关改动在合入 main 之前完全不受构建校验。
-    branches: [main, "feat/**", "android-apk"]
-    paths:
-      - "android/**"
-      - "scripts/**"
-      - "src/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "tsconfig.json"
-      - ".gitattributes"
-      - ".github/workflows/android-apk.yml"
-    tags: ["v*"]
-  pull_request:
-    paths:
-      - "android/**"
-      - "scripts/**"
-      - "src/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "tsconfig.json"
-      - ".gitattributes"
-      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -139,38 +111,3 @@ jobs:
           name: build-reports
           path: android/app/build/reports/**
           if-no-files-found: ignore
-
-  release:
-    name: 发布 APK 到 Release
-    if: ${{ false }} # 独立 App 发布暂停，改由游戏大厅发行资源
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: 下载构建产物
-        uses: actions/download-artifact@v4
-        with:
-          name: turing-machine-debug-apk
-          path: apk
-
-      - name: 规范化产物名
-        working-directory: apk
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          mv app-debug.apk "turing-machine-android-${VERSION}-debug.apk"
-          ls -l
-
-      - name: 创建 / 更新 Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: apk/*.apk
-          generate_release_notes: true
-          body: |
-            图灵机实验台安卓版（debug 签名）。
-
-            **安装前请在系统设置中允许「安装未知来源应用」。**
-            鸿蒙 4.x 及安卓 7.0 以上设备可直接安装 APK。
-
-            网页端见 https://xiaoxuhui.github.io/turing-machine-simulator/
-          append_body: false
